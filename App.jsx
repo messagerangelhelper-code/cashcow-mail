@@ -10,6 +10,34 @@ const CATEGORY = { lead: "Lead", reply: "Reply", unsubscribe: "Unsubscribe reque
 const when = (iso) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const EMPTY = { name: "", subject: "", preheader: "", body: "", audience: [] };
 
+// A ready-made email from CashCow itself: CashCow header and logo, a gold button, all the apps.
+const CASHCOW_TEMPLATE = {
+  name: "CashCow news",
+  subject: "Simple apps that make life easier, from CashCow",
+  preheader: "One place for apps that solve everyday problems in a few taps.",
+  audience: [],
+  body: [
+    "# Simple solutions for everyday problems",
+    "",
+    "Hi {{first_name}},",
+    "",
+    "CashCow builds simple apps that take the stress out of daily life. Each one solves a real problem in a few taps.",
+    "",
+    "## What's on CashCow",
+    "",
+    "- **LeadReplyRadar:** never miss an email that needs a fast reply",
+    "- **PlateTrace:** clearer copies of blurry license plate footage",
+    "- **MyBillPilot:** keep every bill on track",
+    "- **Fit-Rend-Base:** your code, deploys and database in one place",
+    "",
+    "[[See the apps|https://cashcowai.online]]",
+    "",
+    "Questions? Just reply to this email. A real person reads every one.",
+    "",
+    "Chris Johnson, CashCow",
+  ].join("\n"),
+};
+
 const FORMAT_HELP = `# Big heading
 ## Smaller heading
 Plain text becomes paragraphs. Leave a blank line between them.
@@ -55,8 +83,8 @@ function ScanReport({ report }) {
   );
 }
 
-function Editor({ id, info, onBack, onChanged }) {
-  const [c, setC] = useState(EMPTY);
+function Editor({ id, info, onBack, onChanged, start }) {
+  const [c, setC] = useState(start || EMPTY);
   const [meta, setMeta] = useState(null); // full campaign row
   const [count, setCount] = useState(null);
   const [report, setReport] = useState(null);
@@ -65,7 +93,7 @@ function Editor({ id, info, onBack, onChanged }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [at, setAt] = useState("");
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(Boolean(start));
   const [showHelp, setShowHelp] = useState(false);
 
   const load = useCallback(async (cid) => {
@@ -234,15 +262,19 @@ function Editor({ id, info, onBack, onChanged }) {
 function Campaigns({ info }) {
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(undefined); // undefined = list, null = new, id = edit
+  const [start, setStart] = useState(null); // a template to start a new campaign from
   const [error, setError] = useState("");
   const refresh = useCallback(() => api.campaigns().then(setList).catch((e) => setError(e.message)), []);
   useEffect(() => { refresh(); }, [refresh]);
-  if (open !== undefined) return <Editor id={open} info={info} onBack={() => { setOpen(undefined); refresh(); }} onChanged={() => refresh()} />;
+  if (open !== undefined) return <Editor id={open} start={open === null ? start : null} info={info} onBack={() => { setOpen(undefined); setStart(null); refresh(); }} onChanged={() => refresh()} />;
   return (
     <section className="card">
       <div className="row-between">
         <h1>Campaigns</h1>
-        <button type="button" className="btn-primary small-btn" onClick={() => setOpen(null)}>+ New campaign</button>
+        <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="btn-primary small-btn" onClick={() => { setStart(CASHCOW_TEMPLATE); setOpen(null); }}>+ New CashCow campaign</button>
+          <button type="button" className="btn-secondary small-btn" onClick={() => { setStart(null); setOpen(null); }}>+ Blank campaign</button>
+        </span>
       </div>
       {error && <p className="error">{error}</p>}
       {list === null ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No campaigns yet. Start one, scan it, send yourself a test, then send.</p> : (
