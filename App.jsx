@@ -300,6 +300,54 @@ function Campaigns({ info }) {
   );
 }
 
+// Reads a CSV from Facebook Leads Center, Brevo, Excel or Google Sheets and returns
+// "email, name" lines. Handles Facebook's UTF-16 tab-separated export too.
+function decodeCsv(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder("utf-16le").decode(buf);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder("utf-16be").decode(buf);
+  return new TextDecoder("utf-8").decode(buf);
+}
+
+function splitCsvLine(line, sep) {
+  const out = []; let cur = ""; let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { out.push(cur); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim());
+}
+
+function csvToLines(text) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+  if (!lines.length) return [];
+  const first = lines[0];
+  const sep = (first.match(/\t/g) || []).length > (first.match(/,/g) || []).length ? "\t" : ",";
+  const head = splitCsvLine(first, sep).map((h) => h.toLowerCase().replace(/[^a-z]/g, ""));
+  const hasHeader = !head.some((h) => h.includes("@")) && head.some((h) => h.includes("email") || h.includes("name"));
+  const find = (...names) => head.findIndex((h) => names.includes(h));
+  let iEmail = hasHeader ? head.findIndex((h) => h.includes("email")) : -1;
+  const iFull = hasHeader ? find("fullname", "name", "contactname") : -1;
+  const iFirst = hasHeader ? find("firstname", "first") : -1;
+  const iLast = hasHeader ? find("lastname", "last") : -1;
+  const rows = hasHeader ? lines.slice(1) : lines;
+  return rows.map((l) => {
+    const cells = splitCsvLine(l, sep);
+    const email = iEmail >= 0 ? cells[iEmail] : cells.find((c) => /@/.test(c));
+    if (!email || !/@/.test(email)) return null;
+    let name = iFull >= 0 ? cells[iFull] : [iFirst >= 0 ? cells[iFirst] : "", iLast >= 0 ? cells[iLast] : ""].join(" ").trim();
+    name = (name || "").replace(/[,<>]/g, " ").replace(/\s+/g, " ").trim();
+    return name ? `${email.trim()}, ${name}` : email.trim();
+  }).filter(Boolean);
+}
+
 function Subscribers({ info, startStatus }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(startStatus || "");
@@ -312,6 +360,20 @@ function Subscribers({ info, startStatus }) {
   const [consent, setConsent] = useState(false);
   const [result, setResult] = useState("");
   const timer = useRef(null);
+  const fileRef = useRef(null);
+
+  async function readCsv(e) {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    setError(""); setResult("");
+    try {
+      const lines = csvToLines(decodeCsv(await f.arrayBuffer()));
+      if (!lines.length) return setError("No email addresses found in that file.");
+      setPaste(lines.join("\n"));
+      setResult(`Found ${lines.length} ${lines.length === 1 ? "person" : "people"} in ${f.name}. Check the list, pick a group, then tap Add to list.`);
+    } catch { setError("Couldn't read that file. Save it as CSV and try again."); }
+  }
 
   const load = useCallback((qq, st, off) => api.subscribers(qq, st, off).then(setData).catch((e) => setError(e.message)), []);
   useEffect(() => {
@@ -345,6 +407,11 @@ function Subscribers({ info, startStatus }) {
         </div>
         {adding && (
           <form className="add-form" onSubmit={add}>
+            <div className="button-row">
+              <button type="button" className="btn-primary small-btn" onClick={() => fileRef.current && fileRef.current.click()}>Upload CSV file</button>
+              <input ref={fileRef} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" style={{ display: "none" }} onChange={readCsv} />
+            </div>
+            <p className="muted small">Works with the CSV from Facebook Leads Center, Brevo, Excel or Google Sheets. Or paste below.</p>
             <label className="label" htmlFor="paste">One person per line: email, then name (optional)</label>
             <textarea id="paste" rows={5} value={paste} placeholder={"dana@example.com, Dana Smith\nkim@example.com"} onChange={(e) => setPaste(e.target.value)} />
             <p className="label">Interested in (optional)</p>
