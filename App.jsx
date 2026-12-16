@@ -593,7 +593,7 @@ function Setup({ info }) {
 }
 
 export default function App() {
-  const { ready, user } = useAuth();
+  const { ready, user, recovering } = useAuth();
   const [info, setInfo] = useState(null);
   const [denied, setDenied] = useState("");
   const [tab, setTab] = useState("dashboard");
@@ -608,7 +608,7 @@ export default function App() {
 
   let body;
   if (!ready) body = <section className="card"><p className="muted">Loading…</p></section>;
-  else if (!user) body = <Account premium={false} intro="CashCow Mail is private. Sign in with the CashCow account that's set as an admin on the server." />;
+  else if (!user || recovering) body = <Account premium={false} intro="CashCow Mail is private. Sign in with the CashCow account that's set as an admin on the server." />;
   else if (denied) body = (
     <section className="card">
       <h1>No access</h1>

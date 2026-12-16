@@ -11,24 +11,38 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 
+// A password-reset link signs the person in and lands here. Remember that from the very
+// first moment (before any screen mounts), so every screen shows "Choose a new password".
+let recoveryFlag = typeof window !== "undefined" && /type=recovery/.test(window.location.hash + window.location.search);
+const recoveryListeners = new Set();
+function setRecoveryFlag(v) {
+  recoveryFlag = v;
+  recoveryListeners.forEach((fn) => fn(v));
+}
+supabase.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") setRecoveryFlag(true);
+});
+
 export function useAuth() {
   const [session, setSession] = useState(null);
-  const [recovering, setRecovering] = useState(false);
+  const [recovering, setRecovering] = useState(recoveryFlag);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    recoveryListeners.add(setRecovering);
+    setRecovering(recoveryFlag);
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setReady(true);
     });
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
-      if (event === "PASSWORD_RECOVERY") setRecovering(true);
+      if (event === "PASSWORD_RECOVERY") setRecoveryFlag(true);
     });
-    return () => data.subscription.unsubscribe();
+    return () => { data.subscription.unsubscribe(); recoveryListeners.delete(setRecovering); };
   }, []);
 
-  return { ready, session, user: session?.user || null, recovering, setRecovering };
+  return { ready, session, user: session?.user || null, recovering, setRecovering: setRecoveryFlag };
 }
 
 export async function currentToken() {
