@@ -300,9 +300,9 @@ function Campaigns({ info }) {
   );
 }
 
-function Subscribers({ info }) {
+function Subscribers({ info, startStatus }) {
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(startStatus || "");
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -455,9 +455,9 @@ function Dashboard({ info, go }) {
     <>
       {error && <p className="error">{error}</p>}
       <section className="stat-grid">
-        <div className="stat"><strong>{subs.subscribed || 0}</strong><span>Subscribed</span></div>
-        <div className="stat"><strong>{subs.pending || 0}</strong><span>Waiting to confirm</span></div>
-        <div className="stat"><strong>{(subs.unsubscribed || 0) + (subs.bounced || 0) + (subs.complained || 0)}</strong><span>Unsubscribed or bounced</span></div>
+        <button type="button" className="stat stat-btn" onClick={() => go("subscribers", "subscribed")}><strong>{subs.subscribed || 0}</strong><span>Subscribed</span></button>
+        <button type="button" className="stat stat-btn" onClick={() => go("subscribers", "pending")}><strong>{subs.pending || 0}</strong><span>Waiting to confirm</span></button>
+        <button type="button" className="stat stat-btn" onClick={() => go("subscribers", "unsubscribed")}><strong>{(subs.unsubscribed || 0) + (subs.bounced || 0) + (subs.complained || 0)}</strong><span>Unsubscribed or bounced</span></button>
         <button type="button" className="stat stat-btn" onClick={() => go("inbox")}><strong>{s?.inbox_new || 0}</strong><span>New in inbox</span></button>
       </section>
       <section className="card">
@@ -530,6 +530,8 @@ export default function App() {
   const [info, setInfo] = useState(null);
   const [denied, setDenied] = useState("");
   const [tab, setTab] = useState("dashboard");
+  const [peopleFilter, setPeopleFilter] = useState("");
+  const goTo = (id, filter) => { setPeopleFilter(filter || ""); setTab(id); };
 
   useEffect(() => {
     document.title = "CashCow Mail";
@@ -554,12 +556,12 @@ export default function App() {
       <Setup info={info} />
       <nav className="tabs" aria-label="CashCow Mail">
         {[["dashboard", "Home"], ["campaigns", "Campaigns"], ["subscribers", "People"], ["inbox", "Inbox"], ["radar", "Lead Radar"], ["platetrace", "PlateTrace"]].map(([id, label]) => (
-          <button key={id} type="button" className={tab === id ? "tab on" : "tab"} aria-pressed={tab === id} onClick={() => setTab(id)} style={id === "radar" || id === "platetrace" ? { gridColumn: "span 2" } : undefined}>{label}</button>
+          <button key={id} type="button" className={tab === id ? "tab on" : "tab"} aria-pressed={tab === id} onClick={() => goTo(id)} style={id === "radar" || id === "platetrace" ? { gridColumn: "span 2" } : undefined}>{label}</button>
         ))}
       </nav>
-      {tab === "dashboard" && <Dashboard info={info} go={setTab} />}
+      {tab === "dashboard" && <Dashboard info={info} go={goTo} />}
       {tab === "campaigns" && <Campaigns info={info} />}
-      {tab === "subscribers" && <Subscribers info={info} />}
+      {tab === "subscribers" && <Subscribers key={peopleFilter} info={info} startStatus={peopleFilter} />}
       {tab === "inbox" && <Inbox info={info} />}
       {tab === "radar" && <PinnedApp name="LeadReplyRadar" url={RADAR_URL} />}
       {tab === "platetrace" && <PinnedApp name="PlateTrace" url={PLATETRACE_URL} />}
